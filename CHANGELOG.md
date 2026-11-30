@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.6 (2026-11-30)
+
+- Refreshing a queue, topic or subscription while searching keeps the explorer's expanded nodes open instead of collapsing the branch.
+
 ## 1.1.5 (2026-11-30)
 
 - Deleting a queue, topic or subscription removes it from the explorer in place, so you keep your scroll position and expanded nodes instead of the namespace reloading.

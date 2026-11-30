@@ -92,12 +92,17 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ tree
 
-    private void RebuildTree(bool expandGroups = false, ISet<string>? expanded = null)
+    /// <param name="newSearch">The filter just changed, so open entries by the search's rules rather than keeping the current state.</param>
+    private void RebuildTree(bool expandGroups = false, ISet<string>? expanded = null, bool newSearch = false)
     {
-        expanded ??= _explorerFilter.Length > 0 ? new HashSet<string>() : ExpandedIds();
+        var searching = _explorerFilter.Length > 0;
+        // Within a search, a rebuild (e.g. refreshing an entity) keeps whatever the user has expanded or collapsed since.
+        var keptStates = searching && !newSearch && expanded == null ? ExpandStates() : null;
+        expanded ??= searching ? new HashSet<string>() : ExpandedIds();
         var selectedId = (NamespaceTree?.SelectedItem as ExplorerEntry)?.Id;
         RootEntries.Clear();
         foreach (var entry in BuildExplorerEntries(_explorerFilter, expanded, expandGroups)) RootEntries.Add(entry);
+        if (keptStates != null) RestoreExpandStates(keptStates);
         ReplaceNamespaceTree();
         EmptyHint.Text = _groups.Count == 0
             ? "No groups yet. Create a group (e.g. Production, Develop) and add namespaces to it."
@@ -169,6 +174,22 @@ public sealed partial class MainWindow : Window
         entries.SelectMany(e => new[] { e }.Concat(e.IsExpanded ? VisibleEntries(e.Children) : []));
 
     private HashSet<string> ExpandedIds() => new(Flatten(RootEntries).Where(e => e.IsExpanded).Select(e => e.Id));
+
+    /// <summary>Expanded state by entry id. Namespaces not loaded yet are left out, so they still open when their search load lands.</summary>
+    private Dictionary<string, bool> ExpandStates() =>
+        Flatten(RootEntries)
+            .Where(e => e.Kind != ExplorerEntryKind.Namespace || e.Loaded)
+            .DistinctBy(e => e.Id)
+            .ToDictionary(e => e.Id, e => e.IsExpanded);
+
+    private void RestoreExpandStates(Dictionary<string, bool> states)
+    {
+        var restorable = Flatten(RootEntries)
+            .Where(e => states.ContainsKey(e.Id))
+            .Where(e => e.Children.Count > 0)
+            .Where(e => e.Kind != ExplorerEntryKind.Namespace || e.Loaded);
+        foreach (var entry in restorable) entry.IsExpanded = states[entry.Id];
+    }
 
     /// <summary>
     /// Builds explorer entries. With a filter, keeps groups, namespaces and (already loaded) entities whose names contain it,
@@ -963,7 +984,7 @@ public sealed partial class MainWindow : Window
         if (_explorerFilter.Length == 0) _expandedBeforeSearch = ExpandedIds();
         if (filter.Length == 0) _searchLoads.Clear();
         _explorerFilter = filter;
-        RebuildTree(expanded: filter.Length == 0 ? _expandedBeforeSearch : null);
+        RebuildTree(expanded: filter.Length == 0 ? _expandedBeforeSearch : null, newSearch: true);
         LoadMatchingNamespaces();
     }
 
