@@ -65,7 +65,16 @@ public sealed class ExplorerEntry : ObservableObject
     public ExplorerEntryKind Kind { get; }
     public NamespaceGroup Group { get; }
     public NamespaceConnection? Namespace { get; }
-    public EntityInfo? Info { get; private init; }
+    public EntityInfo? Info { get; private set; }
+
+    /// <summary>Shows freshly read counts and status in place, so the tree keeps its scroll position and expanded nodes.</summary>
+    public void Update(EntityInfo info)
+    {
+        Info = info;
+        Detail = info.Status == "unknown" ? "" : info.CountsLabel;
+        OnPropertyChanged(nameof(ToolTip));
+        OnPropertyChanged(nameof(LabelOpacity));
+    }
     public EntityRef? Entity => Info?.Ref;
     public string? Scope { get; private init; }
     public bool IsFavorite => Entity is { } e && Namespace!.Favorites.Contains(e.Key);

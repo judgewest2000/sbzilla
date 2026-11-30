@@ -17,7 +17,7 @@
                         <Border Width="14" Height="14" CornerRadius="4" Background="{x:Bind GroupBrush}" VerticalAlignment="Center"
                                 Visibility="{x:Bind SwatchVisibility}" />
                         <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{x:Bind GlyphBrush}" Visibility="{x:Bind GlyphVisibility}" />
-                        <TextBlock Text="{x:Bind Label, Mode=OneWay}" FontWeight="{x:Bind LabelWeight}" Opacity="{x:Bind LabelOpacity}"
+                        <TextBlock Text="{x:Bind Label, Mode=OneWay}" FontWeight="{x:Bind LabelWeight}" Opacity="{x:Bind LabelOpacity, Mode=OneWay}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Visibility="{x:Bind DetailVisibility, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />

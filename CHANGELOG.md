@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.7 (2026-11-30)
+
+- Refreshing a queue, topic or subscription updates its row in place, so the explorer keeps its scroll position and expanded nodes. Refreshing a topic adds or removes changed subscriptions without touching the rest of the tree.
+
 ## 1.1.6 (2026-11-30)
 
 - Refreshing a queue, topic or subscription while searching keeps the explorer's expanded nodes open instead of collapsing the branch.

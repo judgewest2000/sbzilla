@@ -529,8 +529,53 @@ public sealed partial class MainWindow : Window
             return;
         }
         StoreInfo(ns.Id, info);
-        // A full rebuild also picks up subscriptions added to or removed from a topic, and refreshes tooltips.
-        RebuildTree();
+        UpdateExplorerInPlace(ns.Id, info);
+    }
+
+    /// <summary>
+    /// Shows a re-read entity (and, for a topic, its subscriptions) in the existing rows instead of rebuilding the tree,
+    /// so the explorer keeps its scroll position and expanded nodes.
+    /// </summary>
+    private void UpdateExplorerInPlace(string namespaceId, EntityInfo info)
+    {
+        var infosByKey = new[] { info }.Concat(info.Subscriptions).DistinctBy(i => i.Ref.Key).ToDictionary(i => i.Ref.Key);
+        // The same entity can be listed twice: under Queues / Topics and under Favourites.
+        var entries = Flatten(RootEntries)
+            .Where(e => e.Namespace?.Id == namespaceId && e.Entity is { } entity && infosByKey.ContainsKey(entity.Key))
+            .ToList();
+        foreach (var entry in entries) entry.Update(infosByKey[entry.Entity!.Key]);
+
+        if (info.Ref.Kind != EntityKind.Topic) return;
+        var topicEntries = entries.Where(e => e.Kind == ExplorerEntryKind.Topic).ToList();
+        foreach (var topicEntry in topicEntries) SyncSubscriptionRows(topicEntry, info);
+    }
+
+    /// <summary>Adds subscriptions created since the topic was read and removes deleted ones, leaving the other rows alone.</summary>
+    private void SyncSubscriptionRows(ExplorerEntry topicEntry, EntityInfo topic)
+    {
+        bool Matches(string text) => text.Contains(_explorerFilter, StringComparison.OrdinalIgnoreCase);
+        var visibleSubscriptions = _explorerFilter.Length == 0 || Matches(topic.Ref.Name)
+            ? topic.Subscriptions
+            : topic.Subscriptions.Where(s => Matches(s.Ref.Name)).ToList();
+        var visibleKeys = visibleSubscriptions.Select(s => s.Ref.Key).ToHashSet();
+
+        var goneRows = topicEntry.Children.Where(c => c.Entity is not { } r || !visibleKeys.Contains(r.Key)).ToList();
+        foreach (var row in goneRows) topicEntry.Children.Remove(row);
+
+        var childScope = topicEntry.Scope == null ? null : $"favorites/{topic.Ref.Key}";
+        var position = 0;
+        foreach (var subscription in visibleSubscriptions)
+        {
+            var existing = topicEntry.Children.FirstOrDefault(c => c.Entity!.Key == subscription.Ref.Key);
+            if (existing != null)
+            {
+                position = topicEntry.Children.IndexOf(existing) + 1;
+                continue;
+            }
+            topicEntry.Children.Insert(position, ExplorerEntry.ForEntity(topicEntry.Group, topicEntry.Namespace!, subscription, childScope));
+            position++;
+        }
+        if (topicEntry.Children.Count == 0) topicEntry.IsExpanded = false;
     }
 
     /// <summary>Pins or unpins an entity under its namespace's Favourites. Allowed in read-only groups: it only changes Sbzilla's settings.</summary>
