@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.8 (2026-11-30)
+
+- The message JSON viewer's **Maximise** / **Restore** button sits in the top-right corner as a flat caption button, where Windows puts it.
+
 ## 1.1.7 (2026-11-30)
 
 - Refreshing a queue, topic or subscription updates its row in place, so the explorer keeps its scroll position and expanded nodes. Refreshing a topic adds or removes changed subscriptions without touching the rest of the tree.

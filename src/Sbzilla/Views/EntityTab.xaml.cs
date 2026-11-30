@@ -520,17 +520,21 @@ public sealed partial class EntityTab : UserControl
         var viewer = new CodeEditor { IsReadOnly = true, Width = normalWidth, Height = normalHeight };
         viewer.SetContent(json, "json");
 
-        var maximize = new ToggleButton
+        // A flat caption-style button in the top right, like a window's maximise button.
+        var maximized = false;
+        var maximize = new Button
         {
             Content = new FontIcon { Glyph = "\uE922", FontSize = 12 },
-            Padding = new Thickness(8, 6, 8, 6),
-            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(10, 8, 10, 8),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
         };
         ToolTipService.SetToolTip(maximize, "Maximise");
         var title = new Grid { ColumnSpacing = 12 };
         title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        title.Children.Add(new TextBlock { Text = $"Message {row.Seq} as JSON (body and properties)", TextWrapping = TextWrapping.Wrap });
+        title.Children.Add(new TextBlock { Text = $"Message {row.Seq} as JSON (body and properties)", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(maximize, 1);
         title.Children.Add(maximize);
 
@@ -550,14 +554,19 @@ public sealed partial class EntityTab : UserControl
         void ApplySize()
         {
             var size = root.Size;
-            var maximized = maximize.IsChecked == true;
             viewer.Width = maximized ? Math.Max(normalWidth, size.Width - 96) : normalWidth;
             viewer.Height = maximized ? Math.Max(normalHeight, size.Height - 240) : normalHeight;
+            // The title only sizes to its text, so match the editor's width to push the button to the right edge.
+            title.Width = viewer.Width;
             ((FontIcon)maximize.Content).Glyph = maximized ? "\uE923" : "\uE922";
             ToolTipService.SetToolTip(maximize, maximized ? "Restore" : "Maximise");
         }
         void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplySize();
-        maximize.Click += (_, _) => ApplySize();
+        maximize.Click += (_, _) =>
+        {
+            maximized = !maximized;
+            ApplySize();
+        };
         root.Changed += RootChanged;
         ApplySize();
 
