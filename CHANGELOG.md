@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.1.5 (2026-11-30)
+
+- Deleting a queue, topic or subscription removes it from the explorer in place, so you keep your scroll position and expanded nodes instead of the namespace reloading.
+- The message JSON viewer has a **Maximise** button to fill the window, so more of the message is visible.
+- Hovering over **Latest** explains how Sbzilla finds the newest messages.
+
 ## 1.1.4 (2026-11-27)
 
 - **Latest** peeks the most recent messages, newest first. **Next** then continues with older messages. Works for dead-letter queues and session-enabled entities too.

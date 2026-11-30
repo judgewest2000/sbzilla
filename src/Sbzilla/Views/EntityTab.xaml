@@ -148,8 +148,25 @@
                         <TextBlock Text="Peek" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="PeekLatestButton" Click="PeekLatest_Click" VerticalAlignment="Center"
-                        ToolTipService.ToolTip="Peek the most recent messages, newest first (doesn't lock or remove messages)">
+                <Button x:Name="PeekLatestButton" Click="PeekLatest_Click" VerticalAlignment="Center">
+                    <ToolTipService.ToolTip>
+                        <ToolTip MaxWidth="420">
+                            <StackPanel Spacing="6">
+                                <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"
+                                           Text="Peek the most recent messages, newest first (doesn't lock or remove messages)" />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="Service Bus can only peek forwards, so Sbzilla finds the newest messages in steps:" />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="1. Peek one message to find the oldest sequence number." />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="2. Jump ahead in doubling steps until nothing is found, then binary-search to find the last sequence number." />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="3. Read backwards in windows until enough messages are found. Each window is sized from how many messages the last one held, because sequence numbers can have gaps." />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="For session-enabled entities with no session ID entered, up to 100 sessions are searched and the newest messages kept. Large queues take a few extra round trips." />
+                            </StackPanel>
+                        </ToolTip>
+                    </ToolTipService.ToolTip>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE81C;" FontSize="13" />
                         <TextBlock Text="Latest" />

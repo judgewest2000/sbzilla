@@ -516,18 +516,53 @@ public sealed partial class EntityTab : UserControl
         if (SelectedRows.FirstOrDefault() is not { } row) return;
         await Dialogs.WhenNoDialogOpenAsync(XamlRoot);
         var json = MessageFormatter.ToJson(new[] { row.Message });
-        var viewer = new CodeEditor { IsReadOnly = true, Width = 760, Height = 520 };
+        const double normalWidth = 760, normalHeight = 520;
+        var viewer = new CodeEditor { IsReadOnly = true, Width = normalWidth, Height = normalHeight };
         viewer.SetContent(json, "json");
+
+        var maximize = new ToggleButton
+        {
+            Content = new FontIcon { Glyph = "\uE922", FontSize = 12 },
+            Padding = new Thickness(8, 6, 8, 6),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTipService.SetToolTip(maximize, "Maximise");
+        var title = new Grid { ColumnSpacing = 12 };
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        title.Children.Add(new TextBlock { Text = $"Message {row.Seq} as JSON (body and properties)", TextWrapping = TextWrapping.Wrap });
+        Grid.SetColumn(maximize, 1);
+        title.Children.Add(maximize);
+
+        var root = XamlRoot;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
-            Title = $"Message {row.Seq} as JSON (body and properties)",
+            XamlRoot = root,
+            Title = title,
             Content = viewer,
             PrimaryButtonText = "Copy",
             CloseButtonText = "Close",
-            Resources = { ["ContentDialogMaxWidth"] = 900.0 },
+            // The dialog sizes itself to the editor; these limits are only read when it opens, so they're kept out of the way.
+            Resources = { ["ContentDialogMaxWidth"] = 100000.0, ["ContentDialogMaxHeight"] = 100000.0 },
         };
+
+        // Maximising grows the editor to fill the window, leaving room for the dialog's title, buttons and padding.
+        void ApplySize()
+        {
+            var size = root.Size;
+            var maximized = maximize.IsChecked == true;
+            viewer.Width = maximized ? Math.Max(normalWidth, size.Width - 96) : normalWidth;
+            viewer.Height = maximized ? Math.Max(normalHeight, size.Height - 240) : normalHeight;
+            ((FontIcon)maximize.Content).Glyph = maximized ? "\uE923" : "\uE922";
+            ToolTipService.SetToolTip(maximize, maximized ? "Restore" : "Maximise");
+        }
+        void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplySize();
+        maximize.Click += (_, _) => ApplySize();
+        root.Changed += RootChanged;
+        ApplySize();
+
         var result = await dialog.ShowAsync();
+        root.Changed -= RootChanged;
         viewer.Close();
         if (result == ContentDialogResult.Primary) CopyText(json);
     }

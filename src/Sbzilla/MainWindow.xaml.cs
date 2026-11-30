@@ -690,7 +690,42 @@ public sealed partial class MainWindow : Window
         var unpinned = entry.Namespace.Favorites.RemoveAll(key =>
             key == entity.Key || entity.Kind == EntityKind.Topic && key.StartsWith(subscriptionPrefix, StringComparison.Ordinal));
         if (unpinned > 0) Save();
-        await ReloadNamespaceAsync(entry.Namespace.Id);
+        RemoveFromExplorer(entry.Namespace.Id, entity);
+    }
+
+    /// <summary>
+    /// Takes a deleted entity (and, for a topic, its subscriptions) out of the cached snapshot and the tree in place,
+    /// so the explorer keeps its scroll position and expanded nodes instead of reloading the namespace.
+    /// </summary>
+    private void RemoveFromExplorer(string namespaceId, EntityRef deleted)
+    {
+        bool IsGone(EntityRef r) => r.Key == deleted.Key
+            || deleted.Kind == EntityKind.Topic && r.Kind == EntityKind.Subscription && string.Equals(r.Topic, deleted.Name, StringComparison.OrdinalIgnoreCase);
+
+        if (_snapshots.TryGetValue(namespaceId, out var snapshot))
+        {
+            snapshot.Queues.RemoveAll(q => IsGone(q.Ref));
+            snapshot.Topics.RemoveAll(t => IsGone(t.Ref));
+            foreach (var topic in snapshot.Topics) topic.Subscriptions.RemoveAll(s => IsGone(s.Ref));
+        }
+
+        var parents = Flatten(RootEntries)
+            .Where(e => e.Namespace?.Id == namespaceId)
+            .Where(e => e.Children.Any(c => c.Entity is { } r && IsGone(r)))
+            .ToList();
+        foreach (var parent in parents)
+        {
+            var goneChildren = parent.Children.Where(c => c.Entity is { } r && IsGone(r)).ToList();
+            foreach (var child in goneChildren) parent.Children.Remove(child);
+
+            if (parent.IsFolder) parent.Detail = $"({parent.Children.Count:N0})";
+            else if (parent is { Kind: ExplorerEntryKind.Topic, Info: { } topicInfo } && topicInfo.Status != "unknown")
+                parent.Detail = (snapshot?.Find(topicInfo.Ref) ?? topicInfo).CountsLabel;
+
+            if (parent.Kind == ExplorerEntryKind.FavoritesFolder && parent.Children.Count == 0
+                && FindEntry(namespaceId) is { } nsEntry)
+                nsEntry.Children.Remove(parent);
+        }
     }
 
     // ------------------------------------------------------------------ tabs
