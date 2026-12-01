@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.1.9 (2026-12-01)
+
+- **Vertical tabs:** entity tabs can be listed down the **left** or **right** of the window instead of along the top, which makes lots of tabs much easier to find. Choose it from the new **Tab position** button at the end of the tab strip (or in the list's header), or right-click a tab › **Tab position**. The list shows each tab's group colour, topic and namespace and a DLQ badge; click to switch, middle-click or × to close, drag to reorder, and drag its edge to resize. The position and width are remembered.
+- The left/right tab list has a **filter** box, like the explorer search: type to narrow the list by name, topic, namespace or group (try "dlq"). Enter switches to the first match and Esc clears.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** move to the next and previous tab, wrapping round at either end.
+- With tabs on top, the selected tab now uses a brighter group colour so it stands out, as it does in the vertical list.
+
 ## 1.1.8 (2026-11-30)
 
 - The message JSON viewer's **Maximise** / **Restore** button sits in the top-right corner as a flat caption button, where Windows puts it.

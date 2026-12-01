@@ -8,7 +8,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" PreviewKeyDown="Root_PreviewKeyDown">
         <Grid.Resources>
             <DataTemplate x:Key="ExplorerItemTemplate" x:DataType="views:ExplorerEntry">
                 <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=OneWay}"
@@ -109,8 +109,85 @@
                     <Button Content="New group" Click="NewGroup_Click" />
                 </StackPanel>
             </StackPanel>
-            <TabView x:Name="Tabs" Grid.Column="1" VerticalAlignment="Stretch" IsAddTabButtonVisible="False" TabCloseRequested="Tabs_TabCloseRequested"
-                     SelectionChanged="Tabs_SelectionChanged" TabWidthMode="SizeToContent" CanReorderTabs="True" Visibility="Collapsed" />
+            <Grid x:Name="TabArea" Grid.Column="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="LeftTabListColumn" Width="0" />
+                    <ColumnDefinition Width="*" MinWidth="400" />
+                    <ColumnDefinition x:Name="RightTabListColumn" Width="0" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Vertical tab list (Tab position: Left/Right); mirrors Tabs, whose own strip is then hidden -->
+                <Grid x:Name="TabListPanel" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" RowSpacing="4" Padding="4,8,4,4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="8,0,0,0">
+                        <TextBlock x:Name="TabListTitle" Text="Tabs" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <Button HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}" Click="TabPosition_Click" ToolTipService.ToolTip="Tab position" AutomationProperties.Name="Tab position">
+                            <FontIcon Glyph="&#xE8A9;" FontSize="14" />
+                        </Button>
+                    </Grid>
+                    <TextBox x:Name="TabListSearch" Grid.Row="1" Margin="4,0" PlaceholderText="Filter tabs"
+                             TextChanged="TabListSearch_TextChanged" KeyDown="TabListSearch_KeyDown"
+                             ToolTipService.ToolTip="Filters by entity name, topic, namespace or group (or DLQ). Enter switches to the first match, Esc clears." />
+                    <TextBlock x:Name="TabListEmptyHint" Grid.Row="2" Margin="12" TextWrapping="Wrap" Visibility="Collapsed"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ListView x:Name="TabList" Grid.Row="2" SelectionMode="Single" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
+                              SelectionChanged="TabList_SelectionChanged" DragItemsCompleted="TabList_DragItemsCompleted">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="4,3" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="views:TabListEntry">
+                                <Grid ColumnSpacing="8" Padding="10,5,2,5" CornerRadius="4" Background="{x:Bind Background, Mode=OneWay}"
+                                      ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}"
+                                      RightTapped="TabListItem_RightTapped" PointerReleased="TabListItem_PointerReleased">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{x:Bind Swatch, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="{x:Bind TitleWeight, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Detail, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Border Grid.Column="2" CornerRadius="3" Padding="4,0,4,1" VerticalAlignment="Center"
+                                            Background="{x:Bind BadgeBackground, Mode=OneWay}" Visibility="{x:Bind BadgeVisibility, Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind Badge, Mode=OneWay}" FontSize="10" FontWeight="Bold" />
+                                    </Border>
+                                    <Button Grid.Column="3" Style="{StaticResource IconButtonStyle}" Click="TabListClose_Click"
+                                            VerticalAlignment="Center" ToolTipService.ToolTip="Close (Ctrl+W)">
+                                        <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+                <views:PaneSplitter x:Name="TabListSplitter" ShowLine="False" Visibility="Collapsed" Canvas.ZIndex="1"
+                                    ToolTipService.ToolTip="Drag to resize · double-click to reset" />
+
+                <TabView x:Name="Tabs" Grid.Column="1" VerticalAlignment="Stretch" IsAddTabButtonVisible="False" TabCloseRequested="Tabs_TabCloseRequested"
+                         SelectionChanged="Tabs_SelectionChanged" TabItemsChanged="Tabs_TabItemsChanged" TabWidthMode="SizeToContent" CanReorderTabs="True">
+                    <TabView.TabStripFooter>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource IconButtonStyle}"
+                                Click="TabPosition_Click" AutomationProperties.Name="Tab position" ToolTipService.ToolTip="Tab position (vertical tabs on the left or right help with lots of tabs)">
+                            <FontIcon Glyph="&#xE8A9;" FontSize="14" />
+                        </Button>
+                    </TabView.TabStripFooter>
+                </TabView>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

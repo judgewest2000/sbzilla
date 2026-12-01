@@ -334,6 +334,8 @@ public static class Dialogs
             ("Ctrl+Shift+F", "Search namespaces and entities"),
             ("Ctrl+F", "Filter the peeked messages"),
             ("Ctrl+W", "Close tab"),
+            ("Ctrl+Tab", "Next tab"),
+            ("Ctrl+Shift+Tab", "Previous tab"),
             ("Ctrl+C", "Copy selected messages as JSON"),
             ("Delete", "Delete selected messages"),
         ];

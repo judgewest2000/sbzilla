@@ -181,6 +181,16 @@ public sealed partial class EntityTab : UserControl
         _ = RefreshAsync(peek: true);
     }
 
+    /// <summary>Puts keyboard focus in the shown view's list (e.g. after switching tabs with Ctrl+Tab).</summary>
+    public void FocusContent()
+    {
+        Control list = MessageList;
+        if (Views.SelectedItem == SubscriptionsView) list = SubscriptionList;
+        else if (Views.SelectedItem == RulesView) list = RuleList;
+        else if (Views.SelectedItem == PropertiesView) list = PropertyList;
+        if (!list.Focus(FocusState.Programmatic)) Views.Focus(FocusState.Programmatic);
+    }
+
     public void Close()
     {
         _closed.Cancel();

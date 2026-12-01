@@ -823,9 +823,12 @@ public sealed partial class MainWindow : Window
             VerticalContentAlignment = VerticalAlignment.Stretch,
             MaxWidth = TabMaxWidth,
         };
+        var entry = new TabListEntry(tab, entity);
+        _tabEntries[tab] = entry;
         entity.StateChanged += (_, _) =>
         {
-            UpdateTabHeader(tab, entity);
+            UpdateTabHeader(entry);
+            if (_tabListFilter.Length > 0) SyncTabList();   // a group or namespace change may change what matches
             if (ReferenceEquals(Tabs.SelectedItem, tab)) UpdateChrome();
             QueueSessionSave();
         };
@@ -836,7 +839,7 @@ public sealed partial class MainWindow : Window
             OpenEntity(entity.Group, entity.Namespace, target, MessageSource.Active, info);
         };
         entity.NamespaceChanged += (_, _) => _ = ReloadNamespaceAsync(entity.Namespace.Id);
-        UpdateTabHeader(tab, entity);
+        UpdateTabHeader(entry);
         tab.RightTapped += (_, e) =>
         {
             for (var d = e.OriginalSource as DependencyObject; d != null && d != tab; d = VisualTreeHelper.GetParent(d))
@@ -846,6 +849,7 @@ public sealed partial class MainWindow : Window
         };
         Tabs.TabItems.Add(tab);
         if (!_restoring) Tabs.SelectedItem = tab;
+        SyncTabList();
         UpdateWelcome();
         QueueSessionSave();
     }
@@ -855,6 +859,7 @@ public sealed partial class MainWindow : Window
     private void RestoreSession()
     {
         var state = _sessionStore.Load();
+        InitTabList(state);
         _restoring = true;
         try
         {
@@ -888,6 +893,8 @@ public sealed partial class MainWindow : Window
             {
                 Tabs = tabs.Select(t => t.Entity.ToSessionTab()).ToList(),
                 SelectedIndex = Math.Max(0, tabs.FindIndex(t => ReferenceEquals(t.Tab, Tabs.SelectedItem))),
+                TabPosition = _tabPosition,
+                TabListWidth = CurrentTabListWidth,
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -896,9 +903,19 @@ public sealed partial class MainWindow : Window
     /// <summary>A tab may take at most half the tab area before its text is trimmed.</summary>
     private double TabMaxWidth => Tabs.ActualWidth > 0 ? Tabs.ActualWidth / 2 : double.PositiveInfinity;
 
-    private static void UpdateTabHeader(TabViewItem tab, EntityTab entity)
+    private static void UpdateTabHeader(TabListEntry entry)
     {
+        var tab = entry.Tab;
+        var entity = entry.Entity;
         var color = GroupColors.Parse(entity.Group.Color);
+        var badge = entity.Source switch
+        {
+            MessageSource.DeadLetter => "DLQ",
+            MessageSource.Active => "",
+            _ => "TDLQ",
+        };
+        var context = entity.Entity.Kind == EntityKind.Subscription ? $"{entity.Entity.Topic} · {entity.Namespace.ShortName}" : entity.Namespace.ShortName;
+        var toolTip = $"{entity.Group.Name} · {entity.Description}";
         var header = new Grid { ColumnSpacing = 6 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -911,14 +928,13 @@ public sealed partial class MainWindow : Window
             Background = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center,
         }, 0);
         Add(new TextBlock { Text = entity.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
-        if (entity.Source != MessageSource.Active)
+        if (badge.Length > 0)
             Add(new Border
             {
                 CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 1), VerticalAlignment = VerticalAlignment.Center,
                 Background = new SolidColorBrush(GroupColors.WithAlpha(color, 0x90)),
-                Child = new TextBlock { Text = entity.Source == MessageSource.DeadLetter ? "DLQ" : "TDLQ", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold },
+                Child = new TextBlock { Text = badge, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold },
             }, 2);
-        var context = entity.Entity.Kind == EntityKind.Subscription ? $"{entity.Entity.Topic} · {entity.Namespace.ShortName}" : entity.Namespace.ShortName;
         Add(new TextBlock
         {
             Text = context,
@@ -927,11 +943,29 @@ public sealed partial class MainWindow : Window
         }, 3);
         tab.Header = header;
         tab.Background = new SolidColorBrush(GroupColors.WithAlpha(color, 0x30));
-        ToolTipService.SetToolTip(tab, $"{entity.Group.Name} · {entity.Description}");
+        // The selected tab is drawn with this resource rather than Background; a stronger tint makes it stand out, as in the vertical list.
+        // The template reads it once, so later group colour changes update the same brush.
+        const string selectedKey = "TabViewItemHeaderBackgroundSelected";
+        SolidColorBrush? selectedBrush = null;
+        if (tab.Resources.ContainsKey(selectedKey)) selectedBrush = tab.Resources[selectedKey] as SolidColorBrush;
+        if (selectedBrush == null)
+        {
+            selectedBrush = new SolidColorBrush();
+            tab.Resources[selectedKey] = selectedBrush;
+        }
+        selectedBrush.Color = GroupColors.WithAlpha(color, 0x70);
+        ToolTipService.SetToolTip(tab, toolTip);
+
+        entry.Title = entity.Title;
+        entry.Detail = context;
+        entry.Badge = badge;
+        entry.ToolTip = toolTip;
+        entry.Color = color;
     }
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        SyncTabListSelection();
         CurrentTab?.Activate();
         UpdateChrome();
         QueueSessionSave();
@@ -961,7 +995,7 @@ public sealed partial class MainWindow : Window
     private void UpdateWelcome()
     {
         var any = Tabs.TabItems.Count > 0;
-        Tabs.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        TabArea.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         Welcome.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         UpdateChrome();
     }
@@ -976,7 +1010,9 @@ public sealed partial class MainWindow : Window
         {
             if (tab.Content is EntityTab entity) entity.Close();
             Tabs.TabItems.Remove(tab);
+            _tabEntries.Remove(tab);
         }
+        SyncTabList();
         UpdateWelcome();
         QueueSessionSave();
     }
@@ -999,6 +1035,8 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Show in explorer", "\uE8A9", () => SelectWhenShown(entry));
         }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(TabPositionSubMenu());
         return menu;
     }
 
