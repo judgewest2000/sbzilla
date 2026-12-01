@@ -158,6 +158,17 @@ public sealed partial class CodeEditor : UserControl
     {
         UpdatePlaceholder();
         ExpandScrollBars(_control);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlattenAncestors);
+    }
+
+    /// <summary>
+    /// ContentDialog lifts its background with a Z translation (for its shadow). XAML then miscomputes which tiles of
+    /// the editor's virtual surface are on screen, so after scrolling the left side of a centred dialog stays blank.
+    /// </summary>
+    private void FlattenAncestors()
+    {
+        for (var d = VisualTreeHelper.GetParent(this); d != null; d = VisualTreeHelper.GetParent(d))
+            if (d is UIElement { Translation.Z: not 0 } e) e.Translation = e.Translation with { Z = 0 };
     }
 
     /// <summary>Keeps the editor's scroll bars full-size (as in sqlZilla) and lets the wheel scroll over them.</summary>

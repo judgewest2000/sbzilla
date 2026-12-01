@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.10 (2026-12-01)
+
+- Fixed the message JSON viewer (and other dialogs with a code editor) going blank down the left side after scrolling when the window is large or maximised.
+
 ## 1.1.9 (2026-12-01)
 
 - **Vertical tabs:** entity tabs can be listed down the **left** or **right** of the window instead of along the top, which makes lots of tabs much easier to find. Choose it from the new **Tab position** button at the end of the tab strip (or in the list's header), or right-click a tab › **Tab position**. The list shows each tab's group colour, topic and namespace and a DLQ badge; click to switch, middle-click or × to close, drag to reorder, and drag its edge to resize. The position and width are remembered.
