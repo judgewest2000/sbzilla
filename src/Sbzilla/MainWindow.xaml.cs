@@ -68,6 +68,10 @@ public sealed partial class MainWindow : Window
 
     private EntityTab? CurrentTab => (Tabs.SelectedItem as TabViewItem)?.Content as EntityTab;
 
+    /// <summary>Every tab's list entry (which holds the tab and its entity), in the shown order.</summary>
+    private IEnumerable<TabListEntry> OpenEntries =>
+        Tabs.TabItems.OfType<TabViewItem>().Select(t => _tabEntries.GetValueOrDefault(t)).OfType<TabListEntry>();
+
     private IEnumerable<(TabViewItem Tab, EntityTab Entity)> OpenTabs =>
         Tabs.TabItems.OfType<TabViewItem>().Where(t => t.Content is EntityTab).Select(t => (t, (EntityTab)t.Content));
 
@@ -225,6 +229,7 @@ public sealed partial class MainWindow : Window
             groupEntry.IsExpanded = searching || expandGroups || expanded.Contains(g.Id);
             result.Add(groupEntry);
         }
+        SetOpenCounts(result);
         return result;
     }
 
@@ -292,6 +297,19 @@ public sealed partial class MainWindow : Window
     private static IEnumerable<ExplorerEntry> Flatten(IEnumerable<ExplorerEntry> entries) =>
         entries.SelectMany(e => new[] { e }.Concat(Flatten(e.Children)));
 
+    /// <summary>An entity row counts the tabs on that entity; a namespace row every tab in the namespace.</summary>
+    private static bool IsOpenOn(EntityTab tab, ExplorerEntry entry) =>
+        entry.Namespace?.Id == tab.Namespace.Id
+        && (entry.Kind == ExplorerEntryKind.Namespace || entry.IsEntity && entry.Entity!.Key == tab.Entity.Key);
+
+    private void SetOpenCounts(IEnumerable<ExplorerEntry> entries)
+    {
+        var tabs = OpenEntries.Select(e => e.Entity).ToList();
+        foreach (var entry in Flatten(entries)) entry.OpenCount = tabs.Count(t => IsOpenOn(t, entry));
+    }
+
+    private void UpdateOpenCounts() => SetOpenCounts(RootEntries);
+
     private ExplorerEntry? FindEntry(string id) => Flatten(RootEntries).FirstOrDefault(e => e.Id == id);
 
     private async Task LoadNamespaceAsync(ExplorerEntry nsEntry, bool force)
@@ -308,7 +326,11 @@ public sealed partial class MainWindow : Window
             var snapshot = await Task.Run(() => ServiceBusOperations.LoadAsync(ns, CancellationToken.None));
             _snapshots[ns.Id] = snapshot;
             if (_explorerFilter.Length > 0) RebuildTree();
-            else FillNamespace(nsEntry, snapshot, "", expanded);
+            else
+            {
+                FillNamespace(nsEntry, snapshot, "", expanded);
+                SetOpenCounts(nsEntry.Children);
+            }
         }
         catch (Exception ex)
         {
@@ -458,20 +480,53 @@ public sealed partial class MainWindow : Window
     /// <summary>Lists the open tabs for an entity; picking one selects that tab.</summary>
     private MenuFlyoutItemBase OpenTabsSubMenu(ExplorerEntry entry)
     {
-        var matches = OpenTabs.Where(t => t.Entity.Namespace.Id == entry.Namespace!.Id && t.Entity.Entity.Key == entry.Entity!.Key).ToList();
+        var matches = OpenEntries.Where(e => e.Entity.Namespace.Id == entry.Namespace!.Id && e.Entity.Entity.Key == entry.Entity!.Key).ToList();
         var sub = new MenuFlyoutSubItem { Text = $"Open tabs ({matches.Count})", Icon = new FontIcon { Glyph = "\uE737" } };
         if (matches.Count == 0)
         {
             sub.Items.Add(new MenuFlyoutItem { Text = "No open tabs", IsEnabled = false });
             return sub;
         }
-        foreach (var (tab, entity) in matches)
+        foreach (var match in matches)
         {
-            var item = new MenuFlyoutItem { Text = $"{entity.Title} · {EntityRef.SourceLabel(entity.Source)}" };
-            item.Click += (_, _) => Tabs.SelectedItem = tab;
+            var text = $"{match.Entity.Title} · {EntityRef.SourceLabel(match.Entity.Source)}";
+            if (match.Name.Length > 0) text = $"{match.Name}\n{text}";
+            var item = new MenuFlyoutItem { Text = text };
+            item.Click += (_, _) => Tabs.SelectedItem = match.Tab;
             sub.Items.Add(item);
         }
         return sub;
+    }
+
+    /// <summary>Every open tab in its shown order; picking one selects it.</summary>
+    private MenuFlyoutSubItem AllOpenTabsSubMenu()
+    {
+        var entries = OpenEntries.ToList();
+        var sub = new MenuFlyoutSubItem { Text = $"Open tabs ({entries.Count})", Icon = new FontIcon { Glyph = "\uE737" } };
+        foreach (var item in OpenTabItems(entries)) sub.Items.Add(item);
+        return sub;
+    }
+
+    /// <summary>One item per tab: its name (if any), the entity with a DLQ marker, then the topic and namespace.</summary>
+    private IEnumerable<MenuFlyoutItemBase> OpenTabItems(List<TabListEntry> entries)
+    {
+        if (entries.Count == 0)
+        {
+            yield return new MenuFlyoutItem { Text = "No open tabs", IsEnabled = false };
+            yield break;
+        }
+        foreach (var entry in entries)
+        {
+            if (!ReferenceEquals(entry, entries[0])) yield return new MenuFlyoutSeparator();
+            var lines = new List<string>();
+            if (entry.Name.Length > 0) lines.Add(entry.Name);
+            lines.Add(entry.Badge.Length > 0 ? $"{entry.Title} · {entry.Badge}" : entry.Title);
+            lines.Add(entry.Detail);
+            var item = new MenuFlyoutItem { Text = string.Join("\n", lines) };
+            ToolTipService.SetToolTip(item, entry.ToolTip);
+            item.Click += (_, _) => Tabs.SelectedItem = entry.Tab;
+            yield return item;
+        }
     }
 
     private void RefreshAll_Click(object sender, RoutedEventArgs e)
@@ -548,6 +603,7 @@ public sealed partial class MainWindow : Window
         if (info.Ref.Kind != EntityKind.Topic) return;
         var topicEntries = entries.Where(e => e.Kind == ExplorerEntryKind.Topic).ToList();
         foreach (var topicEntry in topicEntries) SyncSubscriptionRows(topicEntry, info);
+        SetOpenCounts(topicEntries);
     }
 
     /// <summary>Adds subscriptions created since the topic was read and removes deleted ones, leaving the other rows alone.</summary>
@@ -814,7 +870,7 @@ public sealed partial class MainWindow : Window
         return tab;
     }
 
-    private void AddTab(EntityTab entity)
+    private void AddTab(EntityTab entity, TabViewItem? after = null)
     {
         var tab = new TabViewItem
         {
@@ -847,7 +903,9 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             TabContextMenu(tab).ShowAt(tab, new FlyoutShowOptions { Position = e.GetPosition(tab) });
         };
-        Tabs.TabItems.Add(tab);
+        var at = after != null ? Tabs.TabItems.IndexOf(after) : -1;
+        if (at >= 0) Tabs.TabItems.Insert(at + 1, tab);
+        else Tabs.TabItems.Add(tab);
         if (!_restoring) Tabs.SelectedItem = tab;
         SyncTabList();
         UpdateWelcome();
@@ -895,6 +953,7 @@ public sealed partial class MainWindow : Window
                 SelectedIndex = Math.Max(0, tabs.FindIndex(t => ReferenceEquals(t.Tab, Tabs.SelectedItem))),
                 TabPosition = _tabPosition,
                 TabListWidth = CurrentTabListWidth,
+                TabListHeight = CurrentTabListHeight,
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -903,7 +962,7 @@ public sealed partial class MainWindow : Window
     /// <summary>A tab may take at most half the tab area before its text is trimmed.</summary>
     private double TabMaxWidth => Tabs.ActualWidth > 0 ? Tabs.ActualWidth / 2 : double.PositiveInfinity;
 
-    private static void UpdateTabHeader(TabListEntry entry)
+    private void UpdateTabHeader(TabListEntry entry)
     {
         var tab = entry.Tab;
         var entity = entry.Entity;
@@ -915,8 +974,11 @@ public sealed partial class MainWindow : Window
             _ => "TDLQ",
         };
         var context = entity.Entity.Kind == EntityKind.Subscription ? $"{entity.Entity.Topic} · {entity.Namespace.ShortName}" : entity.Namespace.ShortName;
-        var toolTip = $"{entity.Group.Name} · {entity.Description}";
+        var name = entity.TabName;
+        var toolTip = $"{(name.Length > 0 ? name + " · " : "")}{entity.Group.Name} · {entity.Description}";
+        // The user's name (or the box to type it), then the entity, as in the vertical list.
         var header = new Grid { ColumnSpacing = 6 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -927,20 +989,28 @@ public sealed partial class MainWindow : Window
             Width = 10, Height = 10, CornerRadius = new CornerRadius(5),
             Background = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center,
         }, 0);
-        Add(new TextBlock { Text = entity.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
+        if (entry.IsEditingName && !IsVerticalTabs)
+            Add(TopTabNameBox(entry), 1);
+        else if (name.Length > 0)
+            Add(new TextBlock
+            {
+                Text = name, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            }, 1);
+        Add(new TextBlock { Text = entity.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 2);
         if (badge.Length > 0)
             Add(new Border
             {
                 CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 1), VerticalAlignment = VerticalAlignment.Center,
                 Background = new SolidColorBrush(GroupColors.WithAlpha(color, 0x90)),
                 Child = new TextBlock { Text = badge, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold },
-            }, 2);
+            }, 3);
         Add(new TextBlock
         {
             Text = context,
             FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        }, 3);
+        }, 4);
         tab.Header = header;
         tab.Background = new SolidColorBrush(GroupColors.WithAlpha(color, 0x30));
         // The selected tab is drawn with this resource rather than Background; a stronger tint makes it stand out, as in the vertical list.
@@ -957,6 +1027,7 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(tab, toolTip);
 
         entry.Title = entity.Title;
+        entry.Name = name;
         entry.Detail = context;
         entry.Badge = badge;
         entry.ToolTip = toolTip;
@@ -988,8 +1059,9 @@ public sealed partial class MainWindow : Window
         TitleGroupText.Foreground = new SolidColorBrush(GroupColors.ContrastText(color));
         TitleGroupText.Text = tab.Group.LabelWithReadOnly.ToUpperInvariant();
         TitleGroupBadge.Visibility = Visibility.Visible;
-        TitleContext.Text = $"{tab.Entity.DisplayName} — {tab.Description}";
-        Title = $"{tab.Title} - {tab.Namespace.DisplayName} - Sbzilla";
+        var name = tab.TabName.Length > 0 ? $"{tab.TabName} — " : "";
+        TitleContext.Text = $"{name}{tab.Entity.DisplayName} — {tab.Description}";
+        Title = $"{name}{tab.Title} - {tab.Namespace.DisplayName} - Sbzilla";
     }
 
     private void UpdateWelcome()
@@ -1027,6 +1099,15 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(item);
         }
         Add("Close", "\uE711", () => CloseTab(tab));
+        if (tab.Content is EntityTab source)
+            Add("Duplicate", "\uE8C8", () => AddTab(source.Duplicate(), after: tab));
+        if (_tabEntries.GetValueOrDefault(tab) is { } tabEntry)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var named = tabEntry.Entity.TabName.Length > 0;
+            Add(named ? "Change name" : "Set name", "\uE70F", () => StartRenameTab(tabEntry));
+            if (named) Add("Clear name", "\uE894", () => tabEntry.Entity.TabName = "");
+        }
         menu.Items.Add(new MenuFlyoutSeparator());
         Add("Close all but this", "\uE8BB", () => CloseTabs(Tabs.TabItems.OfType<TabViewItem>().Where(t => t != tab)));
         Add("Close all tabs", "\uE8BB", () => CloseTabs(Tabs.TabItems.OfType<TabViewItem>()));
@@ -1036,6 +1117,7 @@ public sealed partial class MainWindow : Window
             Add("Show in explorer", "\uE8A9", () => SelectWhenShown(entry));
         }
         menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(AllOpenTabsSubMenu());
         menu.Items.Add(TabPositionSubMenu());
         return menu;
     }

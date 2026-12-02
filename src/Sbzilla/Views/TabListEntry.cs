@@ -16,6 +16,10 @@ public sealed class TabListEntry : ObservableObject
     private string _toolTip = "";
     private Color _color;
     private bool _isSelected;
+    private string _name = "";
+    private string _editName = "";
+    private bool _isEditingName;
+    private bool _isHovered;
 
     public TabListEntry(TabViewItem tab, EntityTab entity)
     {
@@ -41,6 +45,47 @@ public sealed class TabListEntry : ObservableObject
     }
 
     public Visibility BadgeVisibility => _badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The user's own label for this tab (see <see cref="EntityTab.TabName"/>); shown as the top line when set.</summary>
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            if (!SetProperty(ref _name, value)) return;
+            OnPropertyChanged(nameof(NameVisibility));
+            OnPropertyChanged(nameof(RenameButtonVisibility));
+            OnPropertyChanged(nameof(RenameToolTip));
+        }
+    }
+
+    /// <summary>True while the inline name box is showing.</summary>
+    public bool IsEditingName
+    {
+        get => _isEditingName;
+        set
+        {
+            if (!SetProperty(ref _isEditingName, value)) return;
+            OnPropertyChanged(nameof(NameVisibility));
+        }
+    }
+
+    /// <summary>The text in the inline name box; only applied to <see cref="EntityTab.TabName"/> on Enter or losing focus.</summary>
+    public string EditName { get => _editName; set => SetProperty(ref _editName, value); }
+
+    public bool IsHovered
+    {
+        get => _isHovered;
+        set
+        {
+            if (!SetProperty(ref _isHovered, value)) return;
+            OnPropertyChanged(nameof(RenameButtonVisibility));
+        }
+    }
+
+    public Visibility NameVisibility => _name.Length > 0 && !_isEditingName ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RenameButtonVisibility => _isHovered || _name.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string RenameToolTip => _name.Length > 0 ? "Change name" : "Set name";
 
     /// <summary>The namespace group's colour.</summary>
     public Color Color
@@ -73,5 +118,5 @@ public sealed class TabListEntry : ObservableObject
     public FontWeight TitleWeight => _isSelected ? FontWeights.SemiBold : FontWeights.Normal;
 
     /// <summary>What screen readers announce for the list row.</summary>
-    public override string ToString() => _badge.Length > 0 ? $"{_title} {_badge}" : _title;
+    public override string ToString() => (_name.Length > 0 ? _name + " " : "") + (_badge.Length > 0 ? $"{_title} {_badge}" : _title);
 }

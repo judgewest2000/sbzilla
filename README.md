@@ -34,7 +34,8 @@ Use Windows Settings > Apps, or run the one-liner above with `-Uninstall`.
 - **Explorer search**: the box above the tree (Ctrl+Shift+F) filters groups, namespaces and loaded queues, topics and subscriptions. Press Enter to open the first match, or Esc to clear.
 - **Favourites**: right-click a queue, topic or subscription and choose **Add to favourites** to pin it in a **Favourites** folder at the top of its namespace. Favourites are saved per namespace and work in read-only groups too.
 - **Colour-coded windows**: entity tabs, the title bar and the status bar are tinted with the group's colour.
-- **Vertical tabs**: list tabs along the top, or down the left or right (the **Tab position** button at the end of the tab strip, or right-click a tab). The vertical list has a filter box, can be reordered by dragging and resized; the position and width are remembered.
+- **Vertical tabs**: list tabs along the top, down the left or right, or below the namespace explorer (the **Tab position** button at the end of the tab strip, or right-click a tab). The vertical list has a filter box, can be reordered by dragging and resized; the position and size are remembered.
+- **Tab names and open tabs**: right-click a tab › **Set name** to label it (just for this session), or **Duplicate** it. The **Open tabs** button lists every tab, and explorer rows show a count bubble for their open tabs.
 - **Read-only groups**: you can browse and peek, but sending, resubmitting, deleting, purging and editing are all blocked, both in the UI and in Sbzilla's Service Bus layer. This is enforced by Sbzilla only; for a guarantee in Azure, use credentials with fewer rights, such as a Listen-only policy.
 - **Authentication**:
   - Shared access connection string, either namespace- or entity-scoped. Entity-scoped strings show just that entity.

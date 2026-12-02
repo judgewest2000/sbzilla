@@ -123,6 +123,24 @@ public sealed partial class EntityTab : UserControl
 
     public string Title => Entity.Name;
 
+    /// <summary>Optional label the user gives this tab to tell it apart; deliberately not saved, so it goes with the tab.</summary>
+    public string TabName
+    {
+        get => _tabName;
+        set
+        {
+            value = value.Trim();
+            if (value == _tabName) return;
+            _tabName = value;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+    private string _tabName = "";
+
+    /// <summary>A new tab on the same entity and message source, plus a copy of the name.</summary>
+    public EntityTab Duplicate() =>
+        new(Group, Namespace, Entity, Source, Info) { TabName = _tabName.Length > 0 ? $"{_tabName} (copy)" : "" };
+
     public string Description => Entity.Kind == EntityKind.Subscription
         ? $"{EntityRef.KindLabel(Entity.Kind)} of {Entity.Topic} · {Namespace.DisplayName}"
         : $"{EntityRef.KindLabel(Entity.Kind)} · {Namespace.DisplayName}";

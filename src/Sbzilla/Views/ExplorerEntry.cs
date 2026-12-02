@@ -137,6 +137,25 @@ public sealed class ExplorerEntry : ObservableObject
     public Windows.UI.Text.FontWeight LabelWeight => Kind == ExplorerEntryKind.Group ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
 
     public Brush GroupBrush => GroupColors.Brush(Group.Color);
+    public Brush BadgeTextBrush => new SolidColorBrush(GroupColors.ContrastText(GroupColors.Parse(Group.Color)));
+
+    /// <summary>How many tabs are open on this entity (or, for a namespace, anything in it); shown as a bubble when non-zero.</summary>
+    public int OpenCount
+    {
+        get => _openCount;
+        set
+        {
+            if (!SetProperty(ref _openCount, value)) return;
+            OnPropertyChanged(nameof(OpenCountText));
+            OnPropertyChanged(nameof(OpenCountVisibility));
+            OnPropertyChanged(nameof(OpenCountToolTip));
+        }
+    }
+    private int _openCount;
+
+    public string OpenCountText => _openCount > 99 ? "99+" : _openCount.ToString();
+    public Visibility OpenCountVisibility => _openCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string OpenCountToolTip => _openCount == 1 ? "1 open tab" : $"{_openCount} open tabs";
 
     /// <summary>Icons take the group colour so every row shows which environment it belongs to.</summary>
     public Brush GlyphBrush => GroupColors.Brush(Group.Color);

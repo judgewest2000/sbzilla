@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.1.11 (2026-12-02)
+
+- **Name tabs:** right-click a tab › **Set name** (or click the pencil in the vertical list) to give it a label, shown in bold above the entity, to tell tabs apart. Enter saves and Esc cancels. Names are just for this session and are included in the tab filter.
+- **Open tab counts:** queues, topics, subscriptions and namespaces in the explorer show a bubble with how many tabs are open on them.
+- **Tabs below the namespaces:** a new **Tab position** puts the tab list under the explorer, with a splitter to resize it. The height is remembered.
+- **Duplicate:** right-click a tab › **Duplicate** opens another tab on the same entity (and DLQ) next to it.
+- **Open tabs:** a new button next to **Tab position** (and right-click a tab › **Open tabs**) lists every open tab with its name, entity, DLQ marker and namespace; click one to switch to it.
+
 ## 1.1.10 (2026-12-01)
 
 - Fixed the message JSON viewer (and other dialogs with a code editor) going blank down the left side after scrolling when the window is large or maximised.
