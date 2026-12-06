@@ -86,7 +86,19 @@ public sealed class PropertyForm
             // Required value types (sizes, durations) can't be cleared; strings can.
             if (value is null && property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) == null)
                 throw new FormatException($"{field.Label}: enter a value.");
-            property.SetValue(_target, value);
+            try
+            {
+                property.SetValue(_target, value);
+            }
+            // Some SDK strings (e.g. UserMetadata) reject null; blank means "none" there.
+            catch (TargetInvocationException ex) when (ex.InnerException is ArgumentNullException && property.PropertyType == typeof(string))
+            {
+                property.SetValue(_target, "");
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is ArgumentException inner)
+            {
+                throw new FormatException($"{field.Label}: {inner.Message}", inner);
+            }
         }
     }
 }

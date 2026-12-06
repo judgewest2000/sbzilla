@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.12 (2026-12-06)
+
+- Fixed creating a queue, topic or subscription (and saving an entity's settings) closing the app when **User metadata** was left blank. Invalid settings now show an error in the dialog instead.
+
 ## 1.1.11 (2026-12-02)
 
 - **Name tabs:** right-click a tab › **Set name** (or click the pencil in the vertical list) to give it a label, shown in bold above the entity, to tell tabs apart. Enter saves and Esc cancels. Names are just for this session and are included in the tab filter.
