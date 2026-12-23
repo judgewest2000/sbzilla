@@ -190,6 +190,10 @@
                         ToolTipService.ToolTip="Send copies of the selected messages back to the entity">
                     <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE72A;" FontSize="13" /><TextBlock Text="Resubmit" /></StackPanel>
                 </Button>
+                <Button x:Name="ResubmitAllButton" Style="{StaticResource IconButtonStyle}" Click="ResubmitAll_Click" IsEnabled="False"
+                        ToolTipService.ToolTip="Move every message in this dead-letter queue back to the entity">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8EE;" FontSize="13" /><TextBlock Text="Resubmit all" /></StackPanel>
+                </Button>
                 <Button x:Name="ResendButton" Style="{StaticResource IconButtonStyle}" Click="Resend_Click" IsEnabled="False"
                         ToolTipService.ToolTip="Open the selected message in the send dialog to edit and send it">
                     <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE70F;" FontSize="13" /><TextBlock Text="Edit &amp; resend" /></StackPanel>

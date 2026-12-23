@@ -57,6 +57,7 @@ Use Windows Settings > Apps, or run the one-liner above with `-Uninstall`.
 - **Edit & resend**: opens the Send dialog pre-filled from the selected message. The body is edited in a syntax-highlighted editor.
 - **Refresh one item**: right-click a queue, topic or subscription and choose **Refresh** to update just its counts.
 - **Resubmit** dead-lettered messages to their queue or topic, optionally removing the originals. Messages resubmitted from a subscription go to its topic, so every subscription on that topic receives them, and Sbzilla warns you about this.
+- **Resubmit all**: when viewing a dead-letter queue, moves every message in it back to the queue or topic in batches, with no need to peek or select first. Each batch is sent before its originals are removed. Messages that are dead-lettered again while this runs are left in the dead-letter queue, so it can't loop forever.
 - **Delete** selected messages and **purge** a queue, a subscription or their dead-letter queues. Purging and deleting entities require you to type the name to confirm.
 - **Manage entities**:
   - Create, edit and delete queues, topics and subscriptions. The properties form covers lock duration, TTL, dead-lettering, sessions, duplicate detection, forwarding, status and more. Durations are written like `30s`, `1h 30m`, `14d` or `never`.

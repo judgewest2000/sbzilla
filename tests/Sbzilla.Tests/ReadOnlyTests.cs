@@ -19,6 +19,7 @@ public class ReadOnlyTests
     {
         ["send"] = c => ServiceBusOperations.SendAsync(c, "orders", new MessageDraft { Body = "x" }, 1, null, CancellationToken.None),
         ["resubmit"] = c => ServiceBusOperations.ResubmitAsync(c, Queue, MessageSource.DeadLetter, false, [], true, null, CancellationToken.None),
+        ["resubmit all"] = c => ServiceBusOperations.ResubmitAllAsync(c, Queue, MessageSource.DeadLetter, null, CancellationToken.None),
         ["delete messages"] = c => ServiceBusOperations.DeleteAsync(c, Queue, MessageSource.Active, false, [new(1, null)], null, CancellationToken.None),
         ["purge"] = c => ServiceBusOperations.PurgeAsync(c, Queue, MessageSource.Active, false, null, CancellationToken.None),
         ["create entity"] = c => ServiceBusOperations.CreateAsync(c, new CreateQueueOptions("new"), null, CancellationToken.None),

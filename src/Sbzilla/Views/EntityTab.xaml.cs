@@ -262,6 +262,7 @@ public sealed partial class EntityTab : UserControl
         PeekButton.IsEnabled = PeekLatestButton.IsEnabled = PeekCountBox.IsEnabled = SourceBox.IsEnabled = idle;
         PeekNextButton.IsEnabled = idle && _peeked.Count > 0;
         ResubmitButton.IsEnabled = writable && selected > 0;
+        ResubmitAllButton.IsEnabled = writable && Source != MessageSource.Active;
         ResendButton.IsEnabled = writable && selected == 1;
         DeleteButton.IsEnabled = writable && selected > 0;
         CopyButton.IsEnabled = selected > 0;
@@ -273,7 +274,7 @@ public sealed partial class EntityTab : UserControl
         DeleteRuleButton.IsEnabled = writable && RuleList.SelectedItem != null;
         SavePropertiesButton.IsEnabled = writable && _form != null;
         var tip = ReadOnly ? " (read-only group)" : "";
-        foreach (var b in new[] { ResubmitButton, DeleteButton, PurgeButton })
+        foreach (var b in new[] { ResubmitButton, ResubmitAllButton, DeleteButton, PurgeButton })
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(b, tip);
     }
 
@@ -429,6 +430,7 @@ public sealed partial class EntityTab : UserControl
         var source = Sources[SourceBox.SelectedIndex];
         if (source == Source) return;
         Source = source;
+        UpdateButtons();
         SessionBox.Visibility = SessionPeek ? Visibility.Visible : Visibility.Collapsed;
         _peeked.Clear();
         ApplyFilter();
@@ -680,6 +682,29 @@ public sealed partial class EntityTab : UserControl
             {
                 var done = await Task.Run(() => ServiceBusOperations.ResubmitAsync(Namespace, Entity, source, requiresSession, messages, remove, progress, ct), ct);
                 return $"Resubmitted {done:N0} message{(done == 1 ? "" : "s")} to {Entity.SendTarget}" + (remove ? " and removed the originals" : "");
+            }))
+            await RefreshAfterChangeAsync();
+    }
+
+    private async void ResubmitAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReadOnly || Busy || Source == MessageSource.Active) return;
+        var count = Info?.CountFor(Source) is { } n ? $"all {n:N0} messages" : "every message";
+        var label = EntityRef.SourceLabel(Source).ToLowerInvariant();
+        var target = Entity.Kind == EntityKind.Subscription ? $"topic “{Entity.Topic}”" : $"queue “{Entity.Name}”";
+        var message = $"Move {count} from the {label} queue of “{Entity.DisplayName}” back to {target} in {Group.Name}? " +
+                      "Each message is sent as a copy and then removed from the dead-letter queue.";
+        if (Entity.Kind == EntityKind.Subscription)
+            message += "\n\nMessages are sent to the topic, so every subscription whose rules match will receive a copy — not just this one.";
+        if (!await Dialogs.ConfirmAsync(XamlRoot, "Resubmit all messages", message, "Resubmit all")) return;
+
+        var source = Source;
+        var progress = new Progress<int>(n => SetState($"Resubmitting… {n:N0} moved", busy: true));
+        if (await RunAsync("Resubmitting…", async ct =>
+            {
+                var moved = await Task.Run(() => ServiceBusOperations.ResubmitAllAsync(Namespace, Entity, source, progress, ct), ct);
+                var result = $"Resubmitted {moved:N0} message{(moved == 1 ? "" : "s")} from the {label} queue to {Entity.SendTarget}";
+                return result;
             }))
             await RefreshAfterChangeAsync();
     }

@@ -568,6 +568,54 @@ public static class ServiceBusOperations
         return sent;
     }
 
+    /// <summary>
+    /// Moves every message in a dead-letter queue back to the entity's send target, batch by batch: copies are sent first and only then
+    /// are the originals completed. Messages dead-lettered after the start (such as resubmitted ones failing again) are left where they are,
+    /// so this can't loop forever. Returns how many were moved.
+    /// </summary>
+    public static async Task<int> ResubmitAllAsync(NamespaceConnection c, EntityRef entity, MessageSource source,
+        IProgress<int>? progress, CancellationToken ct)
+    {
+        EnsureWritable(c);
+        if (source == MessageSource.Active) throw new InvalidOperationException("Only a dead-letter queue can be resubmitted in full.");
+        var client = ServiceBusClients.Client(c);
+        await using var receiver = CreateReceiver(client, entity, ReceiverOptions(source, ServiceBusReceiveMode.PeekLock));
+        var first = await PeekOneAsync(receiver, null, ct);
+        if (first == null) return 0;
+        var end = await FindEndAsync(receiver, first.SequenceNumber, 1000, ct);
+
+        await using var sender = client.CreateSender(entity.SendTarget);
+        var held = new List<ServiceBusReceivedMessage>();
+        var sent = 0;
+        try
+        {
+            while (held.Count < 20_000)
+            {
+                var batch = await receiver.ReceiveMessagesAsync(100, ReceiveWait, ct);
+                var due = batch.Where(m => m.SequenceNumber < end).ToList();
+                held.AddRange(batch.Where(m => m.SequenceNumber >= end));
+                if (due.Count == 0) break;
+
+                var copies = due.Select(MessageDrafts.CloneForResubmit);
+                try { await SendBatchesAsync(sender, copies, ct); }
+                catch { held.AddRange(due); throw; }
+
+                foreach (var m in due) await receiver.CompleteMessageAsync(m, ct);
+                sent += due.Count;
+                progress?.Report(sent);
+            }
+        }
+        finally
+        {
+            foreach (var m in held)
+            {
+                try { await receiver.AbandonMessageAsync(m, cancellationToken: CancellationToken.None); }
+                catch (ServiceBusException) { }   // lock expired: the message is released anyway
+            }
+        }
+        return sent;
+    }
+
     /// <summary>Sends <paramref name="copies"/> messages built from <paramref name="draft"/> to a queue or topic.</summary>
     public static async Task<int> SendAsync(NamespaceConnection c, string queueOrTopic, MessageDraft draft, int copies,
         IProgress<int>? progress, CancellationToken ct)
