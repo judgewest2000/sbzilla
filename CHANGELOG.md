@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.1.14 (2026-12-23)
+
+- Fixed **Resubmit** and **Resubmit all** failing on partitioned queues and topics with "Batching brokered messages with distinct SessionId or PartitionKey is not supported". Messages are now batched per session/partition key.
+
 ## 1.1.13 (2026-12-23)
 
 - **Resubmit all:** on a dead-letter (or transfer dead-letter) queue, a new **Resubmit all** button moves every message back to its queue or topic in batches. There's no need to peek and select them first, and there's no 5,000-message limit. Messages that are dead-lettered again while it runs are left alone.

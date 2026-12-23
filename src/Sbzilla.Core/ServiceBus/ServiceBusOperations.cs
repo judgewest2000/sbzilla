@@ -637,7 +637,17 @@ public static class ServiceBusOperations
         return sent;
     }
 
-    private static async Task SendBatchesAsync(ServiceBusSender sender, IEnumerable<ServiceBusMessage> messages, CancellationToken ct)
+    /// <summary>
+    /// Partitioned entities refuse a batch whose messages have different session IDs or partition keys,
+    /// so each session/partition key group is batched on its own.
+    /// </summary>
+    internal static async Task SendBatchesAsync(ServiceBusSender sender, IEnumerable<ServiceBusMessage> messages, CancellationToken ct)
+    {
+        var groups = messages.GroupBy(m => new { m.SessionId, m.PartitionKey });
+        foreach (var group in groups) await SendGroupAsync(sender, group, ct);
+    }
+
+    private static async Task SendGroupAsync(ServiceBusSender sender, IEnumerable<ServiceBusMessage> messages, CancellationToken ct)
     {
         var batch = await sender.CreateMessageBatchAsync(ct);
         try
